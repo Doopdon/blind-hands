@@ -1,0 +1,5 @@
+GANNON RUN THIS:
+python3 -m venv .venv
+source .venv/bin/activate
+pip3 install -r requirements.txt
+Okay now you're good to go!!!

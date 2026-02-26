@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Usage: ./run [--debug] [args passed to hand-tracker.py]
+set -euo pipefail
+
+DEBUG=0
+if [[ "${1:-}" == "--debug" ]]; then
+  DEBUG=1
+  shift
+  set -x
+fi
+
+# 1) Prefer Homebrew python@3.12; fall back to python3
+if command -v brew >/dev/null 2>&1; then
+  eval "$(/opt/homebrew/bin/brew shellenv)" 2>/dev/null || true
+  BREW_PREFIX="$(brew --prefix)"
+  if [[ -x "$BREW_PREFIX/opt/python@3.12/bin/python3.12" ]]; then
+    PY="$BREW_PREFIX/opt/python@3.12/bin/python3.12"
+  fi
+fi
+PY="${PY:-$(command -v python3 || true)}"
+if [[ -z "$PY" ]]; then
+  echo "❌ No python3 found. Try: brew install python@3.12" >&2
+  exit 1
+fi
+
+# 2) Create venv if missing
+if [[ ! -d ".venv" ]]; then
+  echo "📦 Creating venv with: $PY"
+  "$PY" -m venv .venv
+fi
+
+# 3) Use venv python
+PY=".venv/bin/python"
+echo "🐍 Using interpreter: $PY"
+"$PY" -c 'import sys; print("Python", sys.version)'
+
+# 4) Tooling + deps
+"$PY" -m pip install --upgrade pip setuptools wheel
+if [[ -f requirements.txt ]]; then
+  REQ_HASH_FILE=".venv/.req.hash"
+  NEW_HASH="$(shasum requirements.txt | awk '{print $1}')"
+  if [[ ! -f "$REQ_HASH_FILE" || "$(cat "$REQ_HASH_FILE")" != "$NEW_HASH" ]]; then
+    echo "⬇️  Installing requirements..."
+    "$PY" -m pip install --no-cache-dir -r requirements.txt
+    echo "$NEW_HASH" > "$REQ_HASH_FILE"
+  fi
+fi
+
+# 5) macOS camera backend preferences
+export OPENCV_VIDEOIO_PRIORITY_MSMF=0
+export OPENCV_VIDEOIO_PRIORITY_AVFOUNDATION=1000
+
+echo "🚀 Launching hand-tracker.py"
+exec "$PY" hand-tracker.py "$@"
